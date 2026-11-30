@@ -32,6 +32,7 @@ export const dashboardApi = {
     return request<CustomerPage>(`customers?${search.toString()}`);
   },
   customer: (id: string) => request<Customer>(`customers/${encodeURIComponent(id)}`),
+  summarizeChat: (id: string) => request<{ summary: string; messageCount: number; truncated: boolean }>(`customers/${encodeURIComponent(id)}/chat-summary`, { method: 'POST' }),
   reviewTasks: (status = 'OPEN', limit = 50) => request<{ items: ReviewTask[] }>(`review-tasks?status=${status}&limit=${limit}`),
   takeReviewTask: (id: string, assignedTo?: string) => request<{ status: string }>(`review-tasks/${encodeURIComponent(id)}/take`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assigned_to: assignedTo || null }),
