@@ -133,6 +133,11 @@ function Avatar({
     </span>
   );
 }
+function customerDisplayName(customer: Customer) {
+  const name = customer.name?.trim() ?? "";
+  if (name && name.toLowerCase().replace(/\s+/g, " ") !== "whatsapp contact") return name;
+  return customer.phone || name || "WhatsApp contact";
+}
 function Pill({
   children,
   tone = "",
@@ -311,8 +316,10 @@ function Table({
                   <div className="customer-cell">
                     <Avatar customer={c} small />
                     <div>
-                      <div className="customer-name">{c.name}</div>
-                      <div className="customer-sub">{c.phone}</div>
+                      <div className="customer-name">{customerDisplayName(c)}</div>
+                      {customerDisplayName(c) !== c.phone && (
+                        <div className="customer-sub">{c.phone}</div>
+                      )}
                     </div>
                   </div>
                 </td>
@@ -883,6 +890,7 @@ function CustomerProfile({
   customer: Customer;
   onBack: () => void;
 }) {
+  const displayName = customerDisplayName(customer);
   const [chatSummary, setChatSummary] = useState<{ summary: string; messageCount: number; truncated: boolean } | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -920,9 +928,11 @@ function CustomerProfile({
           <div className="hero-person">
             <Avatar customer={customer} />
             <div>
-              <h2>{customer.name}</h2>
+              <h2>{displayName}</h2>
               <p>
-                {customer.phone} &nbsp;·&nbsp;{" "}
+                {displayName !== customer.phone && customer.phone && (
+                  <>{customer.phone} &nbsp;·&nbsp; </>
+                )}
                 {customer.email || "Email not shared"}
               </p>
             </div>
@@ -957,7 +967,7 @@ function CustomerProfile({
             ))}
           </div>
         </article>
-        <article className="score-card">
+        {/* <article className="score-card">
           <div
             className="score-ring"
             style={{
@@ -970,7 +980,7 @@ function CustomerProfile({
             <strong>Extraction confidence unavailable</strong>
             <p>Scores are not calibrated against reviewed examples and cannot show reliability.</p>
           </div>
-        </article>
+        </article> */}
       </section>
       <section className="customer-layout">
         <article className="panel chat-panel">
@@ -979,7 +989,7 @@ function CustomerProfile({
               <strong>WhatsApp conversation</strong>
               <small>
                 <span className="online">●</span> &nbsp;Messages with{" "}
-                {customer.name}
+                {displayName}
               </small>
             </div>
             <button className="outline-button" onClick={summarizeChat} disabled={summaryLoading}>
