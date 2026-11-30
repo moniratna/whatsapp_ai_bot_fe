@@ -17,6 +17,20 @@ export type PortfolioItem = {
   intent?: string | null;
 };
 
+export type FieldHistoryItem = {
+  id: string;
+  entityType: string;
+  entityId: string;
+  field: string;
+  previousValue: unknown;
+  value: unknown;
+  changedAt: string | null;
+  supersededAt: string | null;
+  sourceType: string;
+  sourceMessage: string | null;
+  sourceMessageAt: string | null;
+};
+
 export type Customer = {
   id: string;
   name: string;
@@ -35,6 +49,7 @@ export type Customer = {
   joined: string | null;
   propertyType: string;
   size?: string;
+  preferences?: Record<string, unknown>;
   bedrooms: string;
   purpose: string;
   timeline: string;
@@ -44,6 +59,7 @@ export type Customer = {
   growthIntent: number | null;
   sentimentBreakdown: Record<string, number>;
   turns: Turn[];
+  fieldHistory?: FieldHistoryItem[];
   notes?: string | null;
   crmExternalId?: string | null;
   crmLastSyncedAt?: string | null;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import "./field-history.css";
 import {
   Activity,
   ArrowDownToLine,
@@ -46,6 +47,38 @@ type Page =
   | "conversations"
   | "review_inbox"
   | "integrations";
+
+const historyLabels: Record<string, string> = {
+  budget_min: "Minimum budget", budget_max: "Maximum budget", currency: "Currency",
+  locations: "Preferred locations", property_type: "Property type", transaction_type: "Transaction",
+  bedrooms_min: "Minimum bedrooms", bedrooms_max: "Maximum bedrooms", timing_text: "Timeline",
+  purpose: "Purpose", preferences: "Preferences", notes: "Notes", size_min: "Minimum size",
+  size_max: "Maximum size", size_unit: "Size unit", ownership_status: "Ownership status",
+};
+
+function historyValue(value: unknown): string {
+  if (value == null || value === "") return "Not recorded";
+  if (Array.isArray(value)) return value.map(historyValue).join(", ") || "None";
+  if (typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    const label = obj.label ?? obj.name ?? obj.location;
+    if (typeof label === "string" && label.trim()) return label;
+    return Object.entries(obj)
+      .filter(([key, item]) => key !== "source_text" && item != null && item !== "")
+      .map(([key, item]) => `${historyLabels[key] ?? key.replaceAll("_", " ")}: ${historyValue(item)}`)
+      .join(" · ") || "Not recorded";
+  }
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  return String(value);
+}
+
+function historyDate(value: string | null): string {
+  if (!value) return "Date unavailable";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString([], {
+    day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit",
+  });
+}
 const pageLabels: Record<Page, string> = {
   overview: "Overview",
   customers: "Customers",
@@ -487,7 +520,7 @@ function Overview({
             <div>
               <div className="panel-title">Conversation signals</div>
               <div className="panel-subtitle">
-                Bedrock sentiment labels for customer messages
+                Estimated sentiment labels for customer messages
               </div>
             </div>
             <button className="text-link" onClick={() => setPage("reports")}>
@@ -515,7 +548,7 @@ function Overview({
               ))}
             {!reports?.sentimentDistribution.length && (
               <p className="empty-copy">
-                Bedrock sentiment signals appear after the configured model
+                Estimated sentiment signals appear after the system
                 processes customer messages.
               </p>
             )}
@@ -812,14 +845,13 @@ function Reports({ report }: { report: DashboardReport | null }) {
             ))}
           </div>
           <p className="report-note">
-            Only Bedrock-classified messages are included. Percentages are model
-            estimates, not calibrated accuracy.
+            Labels combine model and keyword estimates and may not reflect a customer's actual sentiment.
           </p>
         </article>
         <article className="panel report-panel">
-          <div className="panel-title">Bedrock extraction confidence estimates</div>
+          <div className="panel-title">Extraction confidence</div>
           <div className="panel-subtitle">
-            Model-provided estimates for captured customer details
+            Unavailable until extraction confidence is calibrated against reviewed examples.
           </div>
           <div className="confidence-chart">
             {(report?.confidenceDistribution ?? []).map((item) => (
@@ -851,6 +883,22 @@ function CustomerProfile({
   customer: Customer;
   onBack: () => void;
 }) {
+  const [chatSummary, setChatSummary] = useState<{ summary: string; messageCount: number; truncated: boolean } | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+
+  async function summarizeChat() {
+    setSummaryLoading(true);
+    setSummaryError(null);
+    setChatSummary(null);
+    try {
+      setChatSummary(await dashboardApi.summarizeChat(customer.id));
+    } catch (error) {
+      setSummaryError(error instanceof Error ? error.message : "Could not summarize this chat.");
+    } finally {
+      setSummaryLoading(false);
+    }
+  }
   return (
     <>
       <div className="detail-top">
@@ -919,8 +967,8 @@ function CustomerProfile({
             <strong>{customer.confidence == null ? "—" : `${customer.confidence}%`}</strong>
           </div>
           <div className="score-copy">
-            <strong>Bedrock extraction confidence</strong>
-            <p>Average model estimate for extracted facts; not calibrated against reviewed examples.</p>
+            <strong>Extraction confidence unavailable</strong>
+            <p>Scores are not calibrated against reviewed examples and cannot show reliability.</p>
           </div>
         </article>
       </section>
@@ -934,13 +982,17 @@ function CustomerProfile({
                 {customer.name}
               </small>
             </div>
-            <button
-              className="icon-plain"
-              aria-label="More conversation options"
-            >
-              <MoreHorizontal size={19} />
+            <button className="outline-button" onClick={summarizeChat} disabled={summaryLoading}>
+              {summaryLoading ? "Summarizing…" : "Summarize chat"}
             </button>
           </div>
+          {(summaryError || chatSummary) && <div className="chat-summary" role={summaryError ? "alert" : "status"}>
+            {summaryError ? <p>{summaryError}</p> : chatSummary && <>
+              <strong>Chat brief</strong>
+              <p>{chatSummary.summary}</p>
+              <small>Latest conversation · {chatSummary.messageCount} messages{chatSummary.truncated ? " · Earlier messages or long text omitted" : ""} · AI-generated, review before use</small>
+            </>}
+          </div>}
           <div className="chat-window">
             <div className="chat-date">Today</div>
             {customer.turns.map((turn, i) => (
@@ -988,7 +1040,7 @@ function CustomerProfile({
                 ["LEAD INTENT", customer.intent],
                 ["TRANSACTION", customer.transactionType || "Not specified"],
                 ["PROPERTY TYPE", customer.propertyType],
-                ["SIZE", customer.size || "Not specified"],
+                ["PROPERTY SIZE", customer.size || "Not specified"],
                 ["BEDROOMS", customer.bedrooms],
                 ["PURPOSE", customer.purpose],
                 ["TIMELINE", customer.timeline],
@@ -1028,6 +1080,14 @@ function CustomerProfile({
                   <div className="req-value">{b}</div>
                 </div>
               ))}
+              <div style={{ gridColumn: "1 / -1" }}>
+                <div className="req-label">PREFERENCES</div>
+                <div className="req-value">
+                  {customer.preferences && Object.keys(customer.preferences).length > 0
+                    ? historyValue(customer.preferences)
+                    : "Not specified"}
+                </div>
+              </div>
             </div>
             <div className="property-tags">
               {[
@@ -1046,11 +1106,36 @@ function CustomerProfile({
             </div>
           </article>
           <article className="info-panel">
+            <div className="history-heading">
+              <div><div className="info-title">Field history</div><p>Recorded changes · newest first</p></div>
+              <span className="history-count">{(customer.fieldHistory ?? []).length}</span>
+            </div>
+            {(customer.fieldHistory ?? []).length === 0 ? (
+              <p className="history-empty">No recorded field changes yet.</p>
+            ) : <div className="history-list" aria-label="Customer field history">
+              {(customer.fieldHistory ?? []).map((item) => (
+                <article className="history-entry" key={item.id}>
+                  <div className="history-entry-head">
+                    <div><strong>{historyLabels[item.field] ?? item.field.replaceAll("_", " ")}</strong><small>{item.entityType === "requirement" ? "Property requirement" : item.entityType === "portfolio_asset" ? "Portfolio property" : "Customer context"}</small></div>
+                    <span className={`history-state ${item.supersededAt ? "" : "current"}`}>{item.supersededAt ? "Previous" : "Current"}</span>
+                  </div>
+                  <div className="history-values">
+                    {item.previousValue != null && <div><span>Before</span><strong>{historyValue(item.previousValue)}</strong></div>}
+                    <div><span>{item.previousValue == null ? "Recorded value" : "After"}</span><strong>{historyValue(item.value)}</strong></div>
+                  </div>
+                  <div className="history-meta">{historyDate(item.changedAt)} · {item.sourceType === "admin" ? "Staff update" : item.sourceType === "customer_message" ? "Customer message" : "Extracted from conversation"}</div>
+                  {item.sourceMessage ? <details className="history-source"><summary>View source message</summary><blockquote>{item.sourceMessage}</blockquote>{item.sourceMessageAt && <small>{historyDate(item.sourceMessageAt)}</small>}</details> : <div className="history-no-source">Source message unavailable</div>}
+                </article>
+              ))}
+            </div>}
+            <p className="history-footnote">Only saved facts are shown. Older or unrecorded values may be missing.</p>
+          </article>
+          <article className="info-panel">
             <div className="info-title">
               Sentiment insights {/* <button>View trend →</button> */}
             </div>
             {customer.sentiment === "Unknown" ? (
-              <p className="empty-copy">No Bedrock sentiment results yet. Enable Bedrock and process customer messages to populate this panel.</p>
+              <p className="empty-copy">No sentiment estimates are available for recent messages.</p>
             ) : <div className="sentiment-bars">
               {[
                 ["Positive", customer.sentimentBreakdown.positive ?? 0, ""],
@@ -1083,13 +1168,11 @@ function CustomerProfile({
               ))}
             </div>}
             <p className="report-note">
-              Current tone:{" "}
+              Latest labelled message:{" "}
               <Pill tone={customer.sentiment.toLowerCase()}>
                 {customer.sentiment}
               </Pill>{" "}
-              · Buy intent {customer.buyIntent}% · Growth purpose{" "}
-              {customer.growthIntent == null ? "—" : `${customer.growthIntent}%`}
-              <br />Older-message labels use a local heuristic.
+              <br />Based on labelled messages among the latest 100 chat messages. Estimates combine model and simple keyword rules and may be inaccurate.
             </p>
           </article>
           {customer.notes || customer.portfolio?.length ? (
@@ -1553,6 +1636,7 @@ export default function Dashboard() {
           {selectedId ? (
             selected ? (
               <CustomerProfile
+                key={selected.id}
                 customer={selected}
                 onBack={() => {
                   setSelectedId(null);

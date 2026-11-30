@@ -34,7 +34,7 @@ async function proxy(request: NextRequest, context: RouteContext) {
       },
       body: request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.text(),
       cache: 'no-store',
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(path[path.length - 1] === 'chat-summary' ? 90_000 : 12_000),
     });
     const body = await response.arrayBuffer();
     return new NextResponse(body, {
